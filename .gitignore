@@ -5,4 +5,12 @@ __pycache__/
 .venv/
 venv/
 *.log
+*.db
 .DS_Store
+bot.log
+kill_switch.flag
+*.egg-info/
+dist/
+build/
+.mypy_cache/
+.pytest_cache/

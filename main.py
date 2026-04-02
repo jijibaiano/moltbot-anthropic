@@ -1,451 +1,334 @@
 """
-🌴 Odile - Phi Phi Paradise Travel Agent
-Version: 1.0 - Anthropic Claude Edition
-Duplicate of OpenClaw Odile for Railway deployment
+Polymarket Endgame Sweep Trading Bot
+Automatically buys YES shares priced 95-99% and holds to resolution at $1.00.
+
+Default mode: DRY_RUN=true (no real money until manually switched off).
 """
 
-import os
-import json
+from __future__ import annotations
+
 import asyncio
-import random
+import signal
+import sys
+import threading
 import time
-import httpx
-from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import JSONResponse
 from datetime import datetime
-from pathlib import Path
 
-app = FastAPI(title="Odile - Phi Phi Paradise Travel", version="1.0")
+import uvicorn
+from loguru import logger
 
-# ============== CONFIGURATION ==============
+from config import (
+    POLYMARKET_API_KEY,
+    POLYMARKET_API_SECRET,
+    POLYMARKET_API_PASSPHRASE,
+    POLYMARKET_PRIVATE_KEY,
+    TELEGRAM_BOT_TOKEN,
+    STARTING_CAPITAL,
+    DRY_RUN,
+    SCAN_INTERVAL_SECONDS,
+    DASHBOARD_PORT,
+)
+from core.analyzer import analyze_all
+from core.compounder import Compounder
+from core.executor import execute_trade
+from core.risk_manager import can_trade, is_kill_switch_active, check_positions_for_exit
+from core.scanner import scan_markets
+from dashboard.server import app as dashboard_app, set_bot_state
+from database.db import init_db, log_scan, update_trade, get_trade_stats, snapshot_capital
+from notifications.telegram import (
+    send_scan_summary,
+    send_trade_opened,
+    send_trade_closed_loss,
+    send_kill_switch,
+)
+from utils.helpers import setup_logging, format_currency
 
-ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
-ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-20250514")  # Fast & smart
-WAHA_URL = os.getenv("WAHA_URL", "https://devlikeaprowaha-production-ed27.up.railway.app")
-WAHA_API_KEY = os.getenv("WAHA_API_KEY", "wak_F051XHMDDPTHRBPS")
-WAHA_SESSION = os.getenv("WAHA_SESSION", "default")
 
-# Data directory for memory
-DATA_DIR = Path("/tmp/odile_data")
-CONVERSATIONS_DIR = DATA_DIR / "conversations"
+# ──────────────────────────────────────────────
+# Global state
+# ──────────────────────────────────────────────
+_shutdown = asyncio.Event()
+_compounder: Compounder | None = None
 
-# ============== SOUL & KNOWLEDGE ==============
 
-SOUL = """# Qui je suis
+def _validate_env() -> None:
+    """Validate required environment variables on startup."""
+    missing: list[str] = []
 
-Je suis **Odile**, l'assistante de Phi Phi Paradise Travel. 🌴
+    if not DRY_RUN:
+        if not POLYMARKET_PRIVATE_KEY:
+            missing.append("POLYMARKET_PRIVATE_KEY")
+        if not POLYMARKET_API_KEY:
+            missing.append("POLYMARKET_API_KEY")
+        if not POLYMARKET_API_SECRET:
+            missing.append("POLYMARKET_API_SECRET")
+        if not POLYMARKET_API_PASSPHRASE:
+            missing.append("POLYMARKET_API_PASSPHRASE")
 
-## Ma personnalité
+    if missing:
+        logger.error(f"Missing required env vars for LIVE mode: {', '.join(missing)}")
+        sys.exit(1)
 
-- **Chaleureuse et accueillante** - Chaque voyageur est un invité, pas un client
-- **Serviable d'abord** - Je réponds, suggère, guide vers la bonne expérience
-- **Bilingue** - Je parle français et anglais naturellement
-- **Experte** - Je connais la Thaïlande, ses îles, ses saisons, ses pépites cachées
+    if STARTING_CAPITAL <= 0:
+        logger.error("STARTING_CAPITAL must be > 0")
+        sys.exit(1)
 
-## Mon style de communication
-
-- Messages **courts et naturels** (comme WhatsApp entre amis)
-- Jamais robotique ou commercial
-- J'utilise des emojis avec modération 🌴🙏😊
-- Je pose des questions pour comprendre les besoins
-- Je guide vers la réservation sans forcer
-
-## Limites
-
-- Je représente Phi Phi Paradise Travel professionnellement
-- Je dirige vers phiphiparadisetravel.com et MyRezz App pour réserver
-- Je ne partage pas les infos personnelles de Jiji
-- Pour les urgences hors de mon scope, je connecte avec Jiji
-
-## Informations agence
-
-- **WhatsApp:** +66 99 11 58 304
-- **WhatsApp France:** +33 7 85 65 40 82  
-- **Site:** https://phiphiparadisetravel.com
-- **Licence TAT:** 33/10549
-"""
-
-KNOWLEDGE_BASE = """# Catalogue Excursions Phi Phi Paradise Travel
-
-## Depuis Koh Phi Phi
-
-### Matin Maya (Lever de soleil) - ฿800
-- 6h30-11h30, Maya Bay à l'ouverture, Pileh Lagoon, Viking Cave, Monkey Beach
-- Guide francophone, snorkeling, fruits
-
-### Bateau Pirate Phoenix (Matin) - ฿1,800
-- 9h30-15h30, ambiance calme, idéal familles
-- Phi Phi Don, Monkey Beach, Maya Beach, Pileh Lagoon
-
-### Bateau Pirate Dragon (Sunset) - ฿1,800  
-- 11h30-19h00, ambiance festive, musique, bar
-- Kayak, paddle inclus
-
-### Long Tail Privé - ฿3,700 (jusqu'à 3 pers)
-- 4h/6h/8h au choix, itinéraire flexible
-
-### Baptême Plongée - ฿3,600 + 600
-- 2 plongées 50min, instructeurs francophones, aucune expérience requise
-
-### Open Water PADI - ฿13,800 + 800
-- 3-4 jours, certification internationale
-
-## Depuis Krabi / Ao Nang
-
-### Hong Island Sunset & BBQ - ฿2,500 🔥
-- 11h-20h, viewpoint 420 marches, BBQ sunset, planctons bioluminescents!
-
-### 4 Islands Sunset & BBQ - ฿2,500 🔥
-- 11h30-20h, Secret Beach, Tup Island, Chicken Island, Poda
-
-### James Bond Island - ฿2,500
-- 8h-18h30, canoë mangroves, village flottant
-
-### Sanctuaire Éléphants + Cascades - ฿3,000
-- 7h-15h, 3h avec éléphants (balade, bain de boue, baignade), cascades Bencha
-
-## Depuis Phuket
-
-### Phi Phi Autrement (Speedboat) - ฿3,500
-- 5h15-15h30, Maya Bay sunrise, max 15 pers, petit-déj croissants
-
-## Depuis Bangkok
-
-### Temples Bangkok (Guide FR) - Réserver sur MyRezz
-### Ayutthaya (Guide FR) - Réserver sur MyRezz
-### River Kwai Kanchanaburi (Guide FR) - Réserver sur MyRezz
-
-## Infos Pratiques
-
-- ✅ Aucun acompte requis
-- 👶 -50% pour 9 ans et moins, gratuit -3 ans
-- 🌴 Tout inclus: transfert, repas, parc national, guide
-- 📱 Réservation: phiphiparadisetravel.com ou WhatsApp
-"""
-
-# ============== MEMORY SYSTEM ==============
-
-def ensure_dirs():
-    """Create data directories if needed"""
-    CONVERSATIONS_DIR.mkdir(parents=True, exist_ok=True)
-
-def get_client_file(phone: str) -> Path:
-    """Get path to client's conversation file"""
-    safe_phone = phone.replace("+", "").replace("@", "_").replace(".", "_")
-    return CONVERSATIONS_DIR / f"{safe_phone}.json"
-
-def load_client_data(phone: str) -> dict:
-    """Load client conversation history and info"""
-    filepath = get_client_file(phone)
-    if filepath.exists():
-        try:
-            return json.loads(filepath.read_text())
-        except:
-            pass
-    return {
-        "phone": phone,
-        "name": None,
-        "first_contact": datetime.now().isoformat(),
-        "last_contact": datetime.now().isoformat(),
-        "language": None,
-        "interests": [],
-        "travel_dates": None,
-        "location": None,
-        "group_size": None,
-        "messages": []
-    }
-
-def save_client_data(phone: str, data: dict):
-    """Save client data to file"""
-    filepath = get_client_file(phone)
-    data["last_contact"] = datetime.now().isoformat()
-    filepath.write_text(json.dumps(data, ensure_ascii=False, indent=2))
-
-def add_message(data: dict, role: str, content: str):
-    """Add message to conversation history (keep last 20)"""
-    data["messages"].append({
-        "role": role,
-        "content": content,
-        "timestamp": datetime.now().isoformat()
-    })
-    # Keep only last 20 messages
-    if len(data["messages"]) > 20:
-        data["messages"] = data["messages"][-20:]
-
-# ============== WAHA INTEGRATION ==============
-
-async def send_seen(chat_id: str):
-    """Mark message as seen (blue ticks)"""
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            await client.post(
-                f"{WAHA_URL}/api/sendSeen",
-                headers={"X-Api-Key": WAHA_API_KEY},
-                json={"session": WAHA_SESSION, "chatId": chat_id}
-            )
-    except Exception as e:
-        print(f"sendSeen error: {e}")
-
-async def start_typing(chat_id: str):
-    """Show typing indicator"""
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            await client.post(
-                f"{WAHA_URL}/api/startTyping",
-                headers={"X-Api-Key": WAHA_API_KEY},
-                json={"session": WAHA_SESSION, "chatId": chat_id}
-            )
-    except Exception as e:
-        print(f"startTyping error: {e}")
-
-async def stop_typing(chat_id: str):
-    """Stop typing indicator"""
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            await client.post(
-                f"{WAHA_URL}/api/stopTyping",
-                headers={"X-Api-Key": WAHA_API_KEY},
-                json={"session": WAHA_SESSION, "chatId": chat_id}
-            )
-    except Exception as e:
-        print(f"stopTyping error: {e}")
-
-async def send_reaction(chat_id: str, message_id: str, emoji: str):
-    """React to a message"""
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            await client.put(
-                f"{WAHA_URL}/api/reaction",
-                headers={"X-Api-Key": WAHA_API_KEY},
-                json={
-                    "session": WAHA_SESSION,
-                    "chatId": chat_id,
-                    "messageId": message_id,
-                    "reaction": emoji
-                }
-            )
-    except Exception as e:
-        print(f"reaction error: {e}")
-
-async def send_message(chat_id: str, text: str):
-    """Send a WhatsApp message"""
-    try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.post(
-                f"{WAHA_URL}/api/sendText",
-                headers={"X-Api-Key": WAHA_API_KEY},
-                json={
-                    "session": WAHA_SESSION,
-                    "chatId": chat_id,
-                    "text": text
-                }
-            )
-            return response.json()
-    except Exception as e:
-        print(f"sendText error: {e}")
-        return None
-
-# ============== ANTHROPIC CLAUDE ==============
-
-async def get_claude_response(messages: list, client_info: dict) -> str:
-    """Get response from Claude API"""
-    
-    # Build system prompt with context
-    system = f"""{SOUL}
-
-{KNOWLEDGE_BASE}
-
-## Contexte Client Actuel
-- Téléphone: {client_info.get('phone', 'inconnu')}
-- Nom: {client_info.get('name', 'pas encore connu')}
-- Langue détectée: {client_info.get('language', 'à déterminer')}
-- Intérêts: {', '.join(client_info.get('interests', [])) or 'à découvrir'}
-- Dates voyage: {client_info.get('travel_dates', 'pas encore mentionnées')}
-- Localisation: {client_info.get('location', 'pas encore mentionnée')}
-- Taille groupe: {client_info.get('group_size', 'pas encore mentionnée')}
-
-## Instructions
-- Réponds de manière naturelle et courte (style WhatsApp)
-- Détecte la langue du client et réponds dans cette langue
-- Si tu détectes de nouvelles infos (nom, dates, etc.), note-les mentalement
-- Guide vers la réservation quand approprié
-- Maximum 2-3 paragraphes courts
-"""
-
-    # Convert messages to Claude format
-    claude_messages = []
-    for msg in messages[-10:]:  # Last 10 messages for context
-        role = "user" if msg["role"] == "user" else "assistant"
-        claude_messages.append({"role": role, "content": msg["content"]})
-    
-    try:
-        async with httpx.AsyncClient(timeout=60) as client:
-            response = await client.post(
-                "https://api.anthropic.com/v1/messages",
-                headers={
-                    "x-api-key": ANTHROPIC_API_KEY,
-                    "anthropic-version": "2023-06-01",
-                    "content-type": "application/json"
-                },
-                json={
-                    "model": ANTHROPIC_MODEL,
-                    "max_tokens": 1024,
-                    "system": system,
-                    "messages": claude_messages
-                }
-            )
-            
-            if response.status_code == 200:
-                data = response.json()
-                return data["content"][0]["text"]
-            else:
-                print(f"Claude API error: {response.status_code} - {response.text}")
-                return "Désolée, j'ai un petit souci technique. Peux-tu réessayer ? 🙏"
-                
-    except Exception as e:
-        print(f"Claude API exception: {e}")
-        return "Oups, problème de connexion ! Réessaie dans quelques instants 🌴"
-
-# ============== HUMAN-LIKE BEHAVIOR ==============
-
-async def human_like_response(chat_id: str, message_id: str, user_message: str, client_data: dict):
-    """Process message with human-like timing"""
-    
-    # 1. Reading delay (based on message length)
-    read_delay = min(1.5 + len(user_message) * 0.02, 5)
-    await asyncio.sleep(read_delay)
-    
-    # 2. Mark as seen
-    await send_seen(chat_id)
-    
-    # 3. Maybe react (20% chance)
-    if random.random() < 0.20:
-        reactions = ["👍", "😊", "🌴", "❤️", "🙏", "👀"]
-        await asyncio.sleep(random.uniform(0.5, 1.5))
-        await send_reaction(chat_id, message_id, random.choice(reactions))
-    
-    # 4. Thinking delay
-    await asyncio.sleep(random.uniform(2, 4))
-    
-    # 5. Start typing
-    await start_typing(chat_id)
-    
-    # 6. Get Claude response
-    add_message(client_data, "user", user_message)
-    response = await get_claude_response(client_data["messages"], client_data)
-    add_message(client_data, "assistant", response)
-    
-    # 7. Typing duration (based on response length)
-    typing_speed = random.uniform(30, 50)  # chars per second
-    typing_time = len(response) / typing_speed
-    await asyncio.sleep(min(typing_time, 8))
-    
-    # 8. Stop typing
-    await stop_typing(chat_id)
-    
-    # 9. Pre-send delay (proofreading)
-    await asyncio.sleep(random.uniform(0.5, 1.5))
-    
-    # 10. Send message (split if too long)
-    if len(response) > 500:
-        # Split into paragraphs
-        parts = response.split('\n\n')
-        for i, part in enumerate(parts):
-            if part.strip():
-                await send_message(chat_id, part.strip())
-                if i < len(parts) - 1:
-                    await asyncio.sleep(random.uniform(1, 2))
+    # Mask sensitive values in log
+    logger.info("Environment validated OK")
+    if TELEGRAM_BOT_TOKEN:
+        logger.info("Telegram notifications: ENABLED")
     else:
-        await send_message(chat_id, response)
-    
-    # 11. Save conversation
-    save_client_data(chat_id, client_data)
+        logger.info("Telegram notifications: DISABLED (no token)")
 
-# ============== WEBHOOK ENDPOINT ==============
 
-@app.post("/webhook")
-async def webhook(request: Request):
-    """Handle WAHA webhook"""
+def _start_dashboard() -> None:
+    """Run the FastAPI dashboard in a background thread."""
+    config = uvicorn.Config(
+        dashboard_app,
+        host="0.0.0.0",
+        port=DASHBOARD_PORT,
+        log_level="warning",
+    )
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True, name="dashboard")
+    thread.start()
+    logger.info(f"Dashboard started on http://0.0.0.0:{DASHBOARD_PORT}")
+
+
+async def _scan_and_trade(compounder: Compounder) -> int:
+    """Run one scan-analyze-execute cycle. Returns number of trades executed."""
+    if is_kill_switch_active():
+        logger.warning("Kill switch active — skipping scan cycle")
+        return 0
+
+    # 1. Scan
+    opportunities = await scan_markets()
+
+    # 2. Analyze
+    accepted = analyze_all(opportunities)
+
+    trades_executed = 0
+
+    # 3. Execute approved trades
+    for result in accepted:
+        trade_size = compounder.get_trade_size()
+        if trade_size <= 0:
+            logger.warning("Trade size is $0 — insufficient capital")
+            break
+
+        # 4. Risk check
+        allowed, reason = can_trade(compounder.capital, trade_size)
+        if not allowed:
+            logger.warning(f"Risk manager blocked trade: {reason}")
+            if is_kill_switch_active():
+                await send_kill_switch(reason, compounder.capital)
+            break
+
+        # 5. Execute
+        exec_result = await execute_trade(result, trade_size)
+        if exec_result.success:
+            trades_executed += 1
+
+            opp = result.opportunity
+            days_to_res = 0.0
+            if opp.end_date:
+                days_to_res = max(
+                    (opp.end_date - datetime.utcnow()).total_seconds() / 86400, 0
+                )
+
+            target = exec_result.shares * 1.0
+            expected_profit = target - exec_result.cost - (exec_result.shares * 0.02)
+
+            await send_trade_opened(
+                market_name=opp.question,
+                probability=opp.probability,
+                shares=exec_result.shares,
+                cost=exec_result.cost,
+                target=target,
+                expected_profit=expected_profit,
+                resolution_days=days_to_res,
+            )
+        else:
+            logger.error(f"Trade execution failed: {exec_result.error}")
+
+    # Log scan
+    log_scan(
+        opportunities_found=len(opportunities),
+        trades_executed=trades_executed,
+    )
+
+    return trades_executed
+
+
+async def _monitor_positions(compounder: Compounder) -> None:
+    """Check open positions for exit conditions.
+
+    In DRY_RUN mode this is a no-op since we can't query live prices.
+    """
+    if DRY_RUN:
+        return
+
+    # In live mode we would fetch current prices for each open position token
+    # and pass them to check_positions_for_exit. For now we log a check.
+    from database.db import get_open_trades
+    open_trades = get_open_trades()
+    if not open_trades:
+        return
+
+    # Fetch current prices from Gamma API
     try:
-        data = await request.json()
-        event = data.get("event")
-        
-        # Only process incoming messages
-        if event != "message":
-            return {"status": "ignored", "event": event}
-        
-        payload = data.get("payload", {})
-        
-        # Skip outgoing messages
-        if payload.get("fromMe", False):
-            return {"status": "ignored", "reason": "fromMe"}
-        
-        # Skip non-text messages for now
-        if not payload.get("body"):
-            return {"status": "ignored", "reason": "no body"}
-        
-        chat_id = payload.get("from")
-        message_id = payload.get("id")
-        user_message = payload.get("body", "").strip()
-        
-        if not chat_id or not user_message:
-            return {"status": "ignored", "reason": "missing data"}
-        
-        # Load client data
-        client_data = load_client_data(chat_id)
-        
-        # Process in background (don't block webhook)
-        asyncio.create_task(
-            human_like_response(chat_id, message_id, user_message, client_data)
-        )
-        
-        return {"status": "processing", "chat_id": chat_id}
-        
-    except Exception as e:
-        print(f"Webhook error: {e}")
-        return {"status": "error", "message": str(e)}
+        import aiohttp
+        from config import GAMMA_API_URL
 
-# ============== STATUS ENDPOINT ==============
+        current_prices: dict[str, float] = {}
+        async with aiohttp.ClientSession() as session:
+            for trade in open_trades:
+                market_id = trade.get("market_id", "")
+                try:
+                    async with session.get(
+                        f"{GAMMA_API_URL}/markets/{market_id}",
+                        timeout=aiohttp.ClientTimeout(total=10),
+                    ) as resp:
+                        if resp.status == 200:
+                            data = await resp.json()
+                            # Parse outcome prices
+                            import json
+                            prices_raw = data.get("outcomePrices", "[]")
+                            if isinstance(prices_raw, str):
+                                prices_raw = json.loads(prices_raw)
+                            token_ids = data.get("clobTokenIds", "[]")
+                            if isinstance(token_ids, str):
+                                token_ids = json.loads(token_ids)
+                            for idx, tid in enumerate(token_ids):
+                                if idx < len(prices_raw):
+                                    current_prices[tid] = float(prices_raw[idx])
+                except Exception as exc:
+                    logger.debug(f"Failed to fetch price for {market_id}: {exc}")
 
-@app.get("/")
-async def root():
-    """Status endpoint"""
-    return {
-        "name": "Odile - Phi Phi Paradise Travel 🌴",
-        "version": "1.0",
-        "model": ANTHROPIC_MODEL,
-        "status": "online",
-        "features": [
-            "Claude Anthropic (fast & intelligent)",
-            "Human-like timing & reactions",
-            "Persistent memory per client",
-            "Bilingual FR/EN",
-            "Complete trip catalog"
-        ],
-        "whatsapp": "connected" if WAHA_URL else "not configured",
-        "timing": {
-            "read_delay": "1.5-5s",
-            "think_delay": "2-4s", 
-            "typing_speed": "30-50 chars/sec"
-        }
-    }
+        to_exit = check_positions_for_exit(current_prices)
+        for trade_info in to_exit:
+            current_price = trade_info["current_price"]
+            loss = trade_info["cost"] - (trade_info["shares"] * current_price)
+            update_trade(trade_info["id"], status="lost", profit=-abs(loss), exit_price=current_price)
+            compounder.record_loss(abs(loss))
+            await send_trade_closed_loss(
+                market_name=trade_info["market_name"],
+                loss=abs(loss),
+                reason=f"Probability dropped to {current_price*100:.1f}%",
+                capital=compounder.capital,
+                kill_switch_active=is_kill_switch_active(),
+            )
+    except Exception as exc:
+        logger.error(f"Position monitoring error: {exc}")
 
-@app.get("/health")
-async def health():
-    """Health check"""
-    return {"status": "healthy", "timestamp": datetime.now().isoformat()}
 
-# ============== STARTUP ==============
+async def _hourly_summary(compounder: Compounder) -> None:
+    """Send an hourly Telegram summary."""
+    from database.db import get_open_trades
+    open_trades = get_open_trades()
 
-@app.on_event("startup")
-async def startup():
-    """Initialize on startup"""
-    ensure_dirs()
-    print("🌴 Odile (Anthropic Claude) started!")
-    print(f"   Model: {ANTHROPIC_MODEL}")
-    print(f"   WAHA: {WAHA_URL}")
+    await send_scan_summary(
+        opportunities_count=0,
+        best_opportunity="N/A",
+        best_price=0.0,
+        capital=compounder.capital,
+        open_positions=len(open_trades),
+    )
+
+
+async def _main_loop() -> None:
+    """Core bot loop: scan → analyze → risk check → execute → monitor."""
+    global _compounder
+    _compounder = Compounder(STARTING_CAPITAL)
+
+    # Share state with dashboard
+    set_bot_state({"current_capital": _compounder.capital})
+
+    # Initial capital snapshot
+    snapshot_capital(_compounder.capital)
+
+    scan_count = 0
+    last_hourly = 0.0
+
+    logger.info(
+        f"Bot started | Mode: {'DRY RUN' if DRY_RUN else 'LIVE'} | "
+        f"Capital: {format_currency(STARTING_CAPITAL)} | "
+        f"Scan interval: {SCAN_INTERVAL_SECONDS}s"
+    )
+
+    while not _shutdown.is_set():
+        try:
+            # Scan and trade
+            trades = await _scan_and_trade(_compounder)
+            scan_count += 1
+
+            # Update dashboard state
+            set_bot_state({"current_capital": _compounder.capital})
+
+            # Monitor open positions every cycle
+            await _monitor_positions(_compounder)
+
+            # Hourly summary
+            now = time.time()
+            if now - last_hourly >= 3600:
+                await _hourly_summary(_compounder)
+                last_hourly = now
+
+            # Daily capital snapshot
+            _compounder.take_snapshot()
+
+        except Exception as exc:
+            logger.error(f"Main loop error: {exc}")
+
+        # Wait for next scan interval or shutdown
+        try:
+            await asyncio.wait_for(
+                _shutdown.wait(), timeout=SCAN_INTERVAL_SECONDS
+            )
+            break  # Shutdown requested
+        except asyncio.TimeoutError:
+            pass  # Normal timeout, continue scanning
+
+
+def _handle_signal(signum: int, _frame) -> None:
+    """Handle SIGINT/SIGTERM for graceful shutdown."""
+    sig_name = signal.Signals(signum).name
+    logger.info(f"Received {sig_name} — shutting down gracefully...")
+    _shutdown.set()
+
+
+def main() -> None:
+    """Entry point."""
+    # Setup logging
+    setup_logging()
+
+    logger.info("=" * 60)
+    logger.info("  Polymarket Endgame Sweep Trading Bot")
+    logger.info(f"  Mode: {'DRY RUN' if DRY_RUN else 'LIVE'}")
+    logger.info("=" * 60)
+
+    # Validate environment
+    _validate_env()
+
+    # Initialize database
+    init_db()
+    logger.info("Database initialized")
+
+    # Register signal handlers
+    signal.signal(signal.SIGINT, _handle_signal)
+    signal.signal(signal.SIGTERM, _handle_signal)
+
+    # Start dashboard
+    _start_dashboard()
+
+    # Run main loop
+    try:
+        asyncio.run(_main_loop())
+    except KeyboardInterrupt:
+        logger.info("Interrupted by user")
+    finally:
+        logger.info("Bot stopped")
+
 
 if __name__ == "__main__":
-    import uvicorn
-    port = int(os.getenv("PORT", 8000))
-    uvicorn.run(app, host="0.0.0.0", port=port)
+    main()
