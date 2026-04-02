@@ -1,4 +1,9 @@
-fastapi==0.109.0
-uvicorn[standard]==0.27.0
-httpx==0.26.0
-python-multipart==0.0.6
+py-clob-client
+fastapi
+uvicorn[standard]
+python-dotenv
+python-telegram-bot
+requests
+aiohttp
+loguru
+jinja2
