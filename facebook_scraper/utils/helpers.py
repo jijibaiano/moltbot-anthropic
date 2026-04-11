@@ -114,6 +114,9 @@ def detect_captcha(page_content: str) -> bool:
 
 def setup_logging(log_level: str = "INFO") -> None:
     """Configure le logging structuré JSON."""
+    import logging
+
+    numeric_level = getattr(logging, log_level.upper(), logging.INFO)
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,
@@ -123,9 +126,7 @@ def setup_logging(log_level: str = "INFO") -> None:
             structlog.processors.format_exc_info,
             structlog.processors.JSONRenderer(),
         ],
-        wrapper_class=structlog.make_filtering_bound_logger(
-            structlog.get_level_from_name(log_level)
-        ),
+        wrapper_class=structlog.make_filtering_bound_logger(numeric_level),
         context_class=dict,
         logger_factory=structlog.PrintLoggerFactory(),
         cache_logger_on_first_use=True,

@@ -1,6 +1,7 @@
 """Gestionnaire de navigateur Playwright avec anti-détection."""
 
-import asyncio
+import os
+import shutil
 import structlog
 from playwright.async_api import async_playwright, Browser, BrowserContext, Page
 from fake_useragent import UserAgent
@@ -73,6 +74,31 @@ class BrowserManager:
         }
         if proxy_config:
             browser_kwargs["proxy"] = proxy_config
+
+        # Auto-detect Chromium executable if the default path doesn't work
+        chromium_path = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")
+        if not chromium_path:
+            # Check common pre-installed locations
+            for candidate in [
+                shutil.which("chromium-browser"),
+                shutil.which("chromium"),
+                shutil.which("google-chrome"),
+            ]:
+                if candidate:
+                    chromium_path = candidate
+                    break
+            # Check playwright managed browsers
+            if not chromium_path:
+                pw_browsers = "/opt/pw-browsers"
+                if os.path.isdir(pw_browsers):
+                    for d in sorted(os.listdir(pw_browsers), reverse=True):
+                        p = os.path.join(pw_browsers, d, "chrome-linux", "chrome")
+                        if d.startswith("chromium-") and os.path.isfile(p):
+                            chromium_path = p
+                            break
+
+        if chromium_path:
+            browser_kwargs["executable_path"] = chromium_path
 
         self._browser = await self._playwright.chromium.launch(**browser_kwargs)
         logger.info(
