@@ -220,53 +220,54 @@ class PostScraper:
         comments = 0
         shares = 0
 
+        # Nombre compact : "1,2K", "3.4M", "125", "1 042" — pas de lettres avant
+        _NUM = r"(?<![a-zA-ZÀ-ÿ])(\d[\d.,\s]*[KkMm]?)"
+
         try:
-            # Récupérer tout le texte visible de la zone engagement
-            # Facebook affiche les compteurs dans des spans avec aria-label
-            all_text = await article.inner_text()
-
-            # Likes/Réactions - chercher le pattern de compteur de réactions
-            reaction_patterns = [
-                r"([\d\s,.]+[KkMm]?)\s*(?:réaction|reaction|J[\'\u2019]aime)",
-                r"([\d\s,.]+[KkMm]?)\s*(?:personnes?\s+ont\s+réagi)",
-            ]
-            for pattern in reaction_patterns:
-                match = re.search(pattern, all_text)
-                if match:
-                    likes = parse_engagement_number(match.group(1))
-                    break
-
-            # Compteur aria-label pour les réactions
+            # --- Likes via aria-label (source la plus fiable) ---
             reaction_els = await article.query_selector_all(
                 "[aria-label*='réaction'], [aria-label*='reaction']"
             )
             for el in reaction_els:
                 label = await safe_get_attribute(el, "aria-label")
                 if label:
-                    numbers = re.findall(r"(\d[\d\s,.]*[KkMm]?)", label)
+                    numbers = re.findall(r"(\d[\d.,]*[KkMm]?)", label)
                     if numbers:
                         likes = max(likes, parse_engagement_number(numbers[0]))
 
-            # Commentaires
-            comment_patterns = [
-                r"([\d\s,.]+[KkMm]?)\s*comment",
-                r"([\d\s,.]+[KkMm]?)\s*commentaire",
-            ]
-            for pattern in comment_patterns:
-                match = re.search(pattern, all_text, re.IGNORECASE)
-                if match:
-                    comments = parse_engagement_number(match.group(1))
-                    break
+            # --- Fallback likes via texte ---
+            if likes == 0:
+                all_text = await article.inner_text()
+                for pattern in [
+                    _NUM + r"\s*(?:réaction|reaction)",
+                    _NUM + r"\s*(?:J[\'\u2019]aime)",
+                ]:
+                    match = re.search(pattern, all_text)
+                    if match:
+                        likes = parse_engagement_number(match.group(1))
+                        break
 
-            # Partages
-            share_patterns = [
-                r"([\d\s,.]+[KkMm]?)\s*(?:partage|share)",
-            ]
-            for pattern in share_patterns:
-                match = re.search(pattern, all_text, re.IGNORECASE)
-                if match:
-                    shares = parse_engagement_number(match.group(1))
-                    break
+            # --- Commentaires & partages via spans dédiés ---
+            # Chercher les spans individuellement pour éviter la pollution inter-articles
+            spans = await article.query_selector_all(
+                "a[role='button'] span, span[role='toolbar'] span, div > span"
+            )
+            for span in spans:
+                span_text = await safe_get_text(span)
+                if not span_text or len(span_text) > 50:
+                    continue
+
+                span_lower = span_text.lower()
+
+                if comments == 0 and ("comment" in span_lower or "commentaire" in span_lower):
+                    m = re.search(r"(\d[\d.,\s]*[KkMm]?)", span_text)
+                    if m:
+                        comments = parse_engagement_number(m.group(1))
+
+                elif shares == 0 and ("partage" in span_lower or "share" in span_lower):
+                    m = re.search(r"(\d[\d.,\s]*[KkMm]?)", span_text)
+                    if m:
+                        shares = parse_engagement_number(m.group(1))
 
         except Exception as e:
             logger.debug("post_scraper.engagement_error", error=str(e))
