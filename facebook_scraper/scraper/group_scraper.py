@@ -1,18 +1,26 @@
-"""Scraper de groupes Facebook publics."""
+"""Scraper de groupes Facebook publics — 3 stratégies en cascade.
+
+Ordre de priorité (style Apify) :
+1. GraphQL interception — données JSON structurées depuis /api/graphql/
+2. Embedded data extraction — JSON dans les balises <script> du HTML
+3. mbasic.facebook.com — HTML simple, sélecteurs stables
+4. DOM parsing desktop — fallback ultime sur le DOM standard
+"""
 
 import re
 import structlog
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
 from scraper.browser import BrowserManager
+from scraper.graphql_interceptor import GraphQLInterceptor
+from scraper.data_extractor import EmbeddedDataExtractor
+from scraper.mbasic_scraper import MbasicScraper
 from scraper.post_scraper import PostScraper
-from scraper.comment_scraper import CommentScraper
 from utils.helpers import (
     random_delay,
     human_scroll,
     simulate_mouse_movement,
     safe_get_text,
-    safe_get_attribute,
     now_iso,
     parse_engagement_number,
     detect_captcha,
@@ -23,18 +31,19 @@ logger = structlog.get_logger(__name__)
 
 
 class GroupScraper:
-    """Scrape les métadonnées et posts d'un groupe Facebook public.
+    """Scrape les groupes Facebook avec cascade de stratégies.
 
-    Données extraites :
-        - Nom du groupe, description, nombre de membres
-        - Posts récents avec auteur, texte, date, engagement
-        - Top commentaires de chaque post
+    Cascade :
+        1. GraphQL interception (données les plus riches)
+        2. Extraction des scripts embarqués dans le HTML
+        3. mbasic.facebook.com (fallback HTML simple)
+        4. DOM parsing desktop (fallback ultime)
     """
 
     def __init__(self, browser_manager: BrowserManager):
         self._browser = browser_manager
         self._post_scraper = PostScraper(browser_manager)
-        self._comment_scraper = CommentScraper(browser_manager)
+        self._mbasic = MbasicScraper(browser_manager)
 
     @retry(
         stop=stop_after_attempt(MAX_RETRIES),
@@ -43,192 +52,282 @@ class GroupScraper:
         reraise=True,
     )
     async def scrape_group(
-        self, url: str, post_limit: int = 100, include_top_comments: bool = True
+        self, url: str, post_limit: int = 100, include_top_comments: bool = False
     ) -> dict:
-        """Scrape un groupe Facebook public.
+        """Scrape un groupe Facebook public avec cascade de stratégies."""
 
-        Args:
-            url: URL du groupe Facebook.
-            post_limit: Nombre max de posts à récupérer.
-            include_top_comments: Inclure les top commentaires de chaque post.
+        logger.info("group_scraper.start", url=url, limit=post_limit)
 
-        Returns:
-            Document structuré conforme au schéma MongoDB.
-        """
+        # --- Stratégie 1+2 : GraphQL interception + embedded data ---
+        result = await self._strategy_graphql(url, post_limit)
+        if result and len(result.get("posts", [])) > 0:
+            logger.info(
+                "group_scraper.strategy_used",
+                strategy="graphql+embedded",
+                posts=len(result["posts"]),
+            )
+            return result
+
+        # --- Stratégie 3 : mbasic.facebook.com ---
+        result = await self._strategy_mbasic(url, post_limit)
+        if result and len(result.get("posts", [])) > 0:
+            logger.info(
+                "group_scraper.strategy_used",
+                strategy="mbasic",
+                posts=len(result["posts"]),
+            )
+            return result
+
+        # --- Stratégie 4 : DOM parsing desktop ---
+        result = await self._strategy_dom(url, post_limit)
+        if result and len(result.get("posts", [])) > 0:
+            logger.info(
+                "group_scraper.strategy_used",
+                strategy="dom",
+                posts=len(result["posts"]),
+            )
+            return result
+
+        logger.warning("group_scraper.all_strategies_failed", url=url)
+        return self._empty_group(url, error="all_strategies_failed")
+
+    async def _strategy_graphql(self, url: str, post_limit: int) -> dict | None:
+        """Stratégie 1+2 : GraphQL interception + extraction embarquée."""
         context = await self._browser.new_context()
         page = await self._browser.new_page(context)
 
         try:
-            # Normaliser l'URL
+            # Attacher l'intercepteur GraphQL
+            interceptor = GraphQLInterceptor()
+            await interceptor.attach(page)
+
             if not url.endswith("/"):
-                url = url + "/"
+                url += "/"
 
             success = await self._browser.navigate(page, url)
             if not success:
-                raise ConnectionError(f"Impossible de charger {url}")
+                return None
 
             content = await page.content()
             if detect_captcha(content):
-                logger.warning("group_scraper.captcha_detected", url=url)
-                return self._empty_group(url, error="captcha_detected")
+                logger.warning("group_scraper.captcha", url=url, strategy="graphql")
+                return None
+
+            await random_delay()
+            await self._dismiss_popups(page)
+
+            # Extraire les données embarquées dans le HTML initial
+            extractor = EmbeddedDataExtractor()
+            embedded_payloads = extractor.extract_from_html(content)
+
+            # Alimenter l'intercepteur avec les données embarquées
+            for payload in embedded_payloads:
+                interceptor._extract_from_response(payload)
+
+            # Scroller pour déclencher le chargement GraphQL de posts
+            scroll_count = 0
+            max_scrolls = min(post_limit, 50)
+            while len(interceptor.get_posts()) < post_limit and scroll_count < max_scrolls:
+                await human_scroll(page, scrolls=2)
+                await random_delay(1.0, 2.5)
+                await simulate_mouse_movement(page)
+                scroll_count += 1
+
+                # Vérifier si on a assez de posts
+                if len(interceptor.get_posts()) >= post_limit:
+                    break
+
+            posts_data = interceptor.get_posts()
+            group_info = interceptor.get_group_info()
+
+            if not posts_data:
+                return None
+
+            # Construire le document final
+            group_name = group_info.get("name", "")
+            if not group_name:
+                group_name = await self._extract_name_from_dom(page)
+
+            posts = self._format_posts(posts_data[:post_limit], group_name, url)
+
+            return {
+                "source": "facebook",
+                "type": "group",
+                "url": url,
+                "content": group_name,
+                "author": {"name": group_name, "profile_url": url},
+                "engagement": {"likes": group_info.get("members", 0), "comments": 0, "shares": 0},
+                "metadata": {
+                    "group_name": group_name,
+                    "description": group_info.get("description", ""),
+                    "members": group_info.get("members", 0),
+                    "privacy": group_info.get("privacy", "public"),
+                    "strategy": "graphql+embedded",
+                },
+                "scraped_at": now_iso(),
+                "raw": {
+                    "graphql_responses": len(interceptor.get_raw_responses()),
+                    "embedded_payloads": len(embedded_payloads),
+                },
+                "posts": posts,
+            }
+
+        except Exception as e:
+            logger.debug("group_scraper.graphql_failed", url=url, error=str(e))
+            return None
+        finally:
+            await page.close()
+            await context.close()
+
+    async def _strategy_mbasic(self, url: str, post_limit: int) -> dict | None:
+        """Stratégie 3 : mbasic.facebook.com."""
+        try:
+            result = await self._mbasic.scrape_group_posts(url, limit=post_limit)
+
+            if result.get("error"):
+                return None
+
+            posts = result.get("posts", [])
+            if not posts:
+                return None
+
+            group_info = result.get("group_info", {})
+            group_name = group_info.get("name", "")
+
+            return {
+                "source": "facebook",
+                "type": "group",
+                "url": url,
+                "content": group_name,
+                "author": {"name": group_name, "profile_url": url},
+                "engagement": {"likes": group_info.get("members", 0), "comments": 0, "shares": 0},
+                "metadata": {
+                    "group_name": group_name,
+                    "members": group_info.get("members", 0),
+                    "privacy": "public",
+                    "strategy": "mbasic",
+                },
+                "scraped_at": now_iso(),
+                "raw": {"strategy": "mbasic"},
+                "posts": posts,
+            }
+
+        except Exception as e:
+            logger.debug("group_scraper.mbasic_failed", url=url, error=str(e))
+            return None
+
+    async def _strategy_dom(self, url: str, post_limit: int) -> dict | None:
+        """Stratégie 4 : DOM parsing desktop classique."""
+        context = await self._browser.new_context()
+        page = await self._browser.new_page(context)
+
+        try:
+            if not url.endswith("/"):
+                url += "/"
+
+            success = await self._browser.navigate(page, url)
+            if not success:
+                return None
+
+            content = await page.content()
+            if detect_captcha(content):
+                return None
 
             await random_delay()
             await self._dismiss_popups(page)
             await simulate_mouse_movement(page)
 
-            # Extraire les métadonnées du groupe
-            group_data = await self._extract_group_metadata(page, url)
+            group_name = await self._extract_name_from_dom(page)
+            members = await self._extract_members_from_dom(page)
 
-            # Scraper les posts du feed
             posts = await self._post_scraper.scrape_posts_from_feed(
-                page, post_limit, group_name=group_data["metadata"].get("group_name", "")
+                page, post_limit, group_name=group_name
             )
 
-            # Optionnel : top commentaires pour chaque post
-            if include_top_comments:
-                for post in posts:
-                    if post.get("url") and post["url"].startswith("http"):
-                        try:
-                            top_comments = await self._get_top_comments(post["url"])
-                            post["top_comments"] = top_comments
-                        except Exception as e:
-                            logger.debug(
-                                "group_scraper.top_comments_error",
-                                post_url=post["url"],
-                                error=str(e),
-                            )
-                            post["top_comments"] = []
+            if not posts:
+                return None
 
-            group_data["posts"] = posts
-            group_data["raw"]["post_count_scraped"] = len(posts)
-
-            logger.info(
-                "group_scraper.success",
-                url=url,
-                name=group_data["metadata"].get("group_name"),
-                posts=len(posts),
-            )
-
-            return group_data
+            return {
+                "source": "facebook",
+                "type": "group",
+                "url": url,
+                "content": group_name,
+                "author": {"name": group_name, "profile_url": url},
+                "engagement": {"likes": members, "comments": 0, "shares": 0},
+                "metadata": {
+                    "group_name": group_name,
+                    "members": members,
+                    "privacy": "public",
+                    "strategy": "dom",
+                },
+                "scraped_at": now_iso(),
+                "raw": {"strategy": "dom"},
+                "posts": posts,
+            }
 
         except Exception as e:
-            logger.error("group_scraper.error", url=url, error=str(e))
-            raise
+            logger.debug("group_scraper.dom_failed", url=url, error=str(e))
+            return None
         finally:
             await page.close()
             await context.close()
 
-    async def _extract_group_metadata(self, page, url: str) -> dict:
-        """Extrait les métadonnées du groupe."""
-        data = {
-            "source": "facebook",
-            "type": "group",
-            "url": url,
-            "content": "",
-            "author": {"name": "", "profile_url": url},
-            "engagement": {"likes": 0, "comments": 0, "shares": 0},
-            "metadata": {
-                "group_name": "",
-                "description": "",
-                "members": 0,
-                "privacy": "public",
-                "created_at": "",
-            },
-            "scraped_at": now_iso(),
-            "raw": {},
-            "posts": [],
-        }
+    # --- Helpers ---
 
-        # --- Nom du groupe ---
-        name_selectors = [
-            "h1",
-            "[role='main'] h1",
-            "div[data-pagelet='GroupProfileHeader'] h1",
-            "a[href*='/groups/'] h1 span",
-        ]
-        for sel in name_selectors:
+    def _format_posts(self, raw_posts: list[dict], group_name: str, group_url: str) -> list[dict]:
+        """Convertit les posts GraphQL bruts en schéma MongoDB."""
+        formatted = []
+        for p in raw_posts:
+            formatted.append({
+                "source": "facebook",
+                "type": "post",
+                "url": p.get("post_url", ""),
+                "content": p.get("content", ""),
+                "author": {
+                    "name": p.get("author_name", ""),
+                    "profile_url": p.get("author_url", ""),
+                },
+                "engagement": {
+                    "likes": p.get("likes", 0),
+                    "comments": p.get("comments", 0),
+                    "shares": p.get("shares", 0),
+                },
+                "metadata": {
+                    "page_name": "",
+                    "group_name": group_name,
+                    "timestamp": p.get("timestamp", ""),
+                    "image_url": p.get("image_url", ""),
+                    "strategy": "graphql",
+                },
+                "scraped_at": now_iso(),
+                "raw": {"content_length": len(p.get("content", ""))},
+            })
+        return formatted
+
+    async def _extract_name_from_dom(self, page) -> str:
+        for sel in ["h1", "[role='main'] h1", "div[data-pagelet='GroupProfileHeader'] h1"]:
             try:
                 el = await page.query_selector(sel)
                 if el:
                     name = await safe_get_text(el)
                     if name and len(name) > 1:
-                        data["content"] = name
-                        data["metadata"]["group_name"] = name
-                        data["author"]["name"] = name
-                        break
+                        return name
             except Exception:
                 continue
+        return ""
 
-        # --- Membres ---
+    async def _extract_members_from_dom(self, page) -> int:
         try:
             body_text = await page.inner_text("body")
-
-            member_patterns = [
-                r"([\d\s,.]+[KkMm]?)\s*(?:membres?|members?)",
-                r"([\d\s,.]+[KkMm]?)\s*(?:personnes?)",
-            ]
-            for pattern in member_patterns:
-                match = re.search(pattern, body_text)
-                if match:
-                    data["metadata"]["members"] = parse_engagement_number(match.group(1))
-                    data["engagement"]["likes"] = data["metadata"]["members"]
-                    break
-
-            # Privacy
-            if "privé" in body_text.lower() or "private" in body_text.lower():
-                data["metadata"]["privacy"] = "private"
-
-        except Exception as e:
-            logger.debug("group_scraper.members_parse_error", error=str(e))
-
-        # --- Description (section À propos) ---
-        about_url = url.rstrip("/") + "/about"
-        about_page = await self._browser.new_page()
-        try:
-            about_success = await self._browser.navigate(about_page, about_url)
-            if about_success:
-                await random_delay()
-                await self._dismiss_popups(about_page)
-
-                desc_selectors = [
-                    "div[data-pagelet] div[dir='auto']",
-                    "div[role='main'] div[dir='auto'] span",
-                ]
-                for sel in desc_selectors:
-                    try:
-                        el = await about_page.query_selector(sel)
-                        if el:
-                            desc = await safe_get_text(el)
-                            if desc and len(desc) > 10:
-                                data["metadata"]["description"] = desc
-                                break
-                    except Exception:
-                        continue
-        except Exception as e:
-            logger.debug("group_scraper.about_error", error=str(e))
-        finally:
-            await about_page.close()
-
-        return data
-
-    async def _get_top_comments(self, post_url: str, limit: int = 5) -> list[dict]:
-        """Récupère les top commentaires d'un post (depth 1 uniquement)."""
-        try:
-            all_comments = await self._comment_scraper.scrape_comments(
-                post_url, max_depth=1
-            )
-            # Trier par likes et limiter
-            sorted_comments = sorted(
-                all_comments,
-                key=lambda c: c.get("engagement", {}).get("likes", 0),
-                reverse=True,
-            )
-            return sorted_comments[:limit]
+            for pattern in [r"([\d\s,.]+[KkMm]?)\s*(?:membres?|members?)"]:
+                m = re.search(pattern, body_text, re.IGNORECASE)
+                if m:
+                    return parse_engagement_number(m.group(1))
         except Exception:
-            return []
+            pass
+        return 0
 
     async def _dismiss_popups(self, page) -> None:
-        """Ferme les popups de connexion et cookies."""
         dismiss_selectors = [
             "[data-testid='cookie-policy-manage-dialog-accept-button']",
             "div[role='dialog'] div[aria-label='Fermer']",
@@ -247,7 +346,6 @@ class GroupScraper:
                 continue
 
     def _empty_group(self, url: str, error: str = "") -> dict:
-        """Retourne un document groupe vide en cas d'erreur."""
         return {
             "source": "facebook",
             "type": "group",
