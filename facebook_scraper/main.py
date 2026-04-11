@@ -5,6 +5,7 @@ Usage :
     python main.py --mode page --url https://facebook.com/PageName --limit 50
     python main.py --mode comments --url https://facebook.com/posts/123 --depth 3
     python main.py --mode group --url https://facebook.com/groups/xyz --limit 100
+    python main.py --mode batch --file groups_urls.txt --limit 50
     python main.py --mode page --url https://facebook.com/PageName --proxy http://user:pass@host:port
 """
 
@@ -27,6 +28,7 @@ from scraper.browser import BrowserManager
 from scraper.page_scraper import PageScraper
 from scraper.comment_scraper import CommentScraper
 from scraper.group_scraper import GroupScraper
+from scraper.batch_runner import BatchRunner
 from storage.mongo_client import MongoStorage
 
 logger = structlog.get_logger(__name__)
@@ -42,6 +44,8 @@ Exemples :
   python main.py --mode page --url https://facebook.com/PageName --limit 50
   python main.py --mode comments --url https://facebook.com/posts/123 --depth 3
   python main.py --mode group --url https://facebook.com/groups/xyz --limit 100
+  python main.py --mode batch --file groups_urls.txt --limit 50
+  python main.py --mode batch --file groups_urls.txt --limit 50 --batch-type page
   python main.py --mode page --url https://facebook.com/PageName --proxy http://user:pass@host:port
   python main.py --mode page --url https://facebook.com/PageName --cookies cookies.json
   python main.py --mode page --url https://facebook.com/PageName --no-mongo
@@ -50,13 +54,32 @@ Exemples :
     parser.add_argument(
         "--mode",
         required=True,
-        choices=["page", "comments", "group"],
-        help="Mode de scraping : page, comments, group",
+        choices=["page", "comments", "group", "batch"],
+        help="Mode de scraping : page, comments, group, batch",
     )
     parser.add_argument(
         "--url",
-        required=True,
-        help="URL Facebook à scraper",
+        type=str,
+        default=None,
+        help="URL Facebook à scraper (requis sauf en mode batch)",
+    )
+    parser.add_argument(
+        "--file",
+        type=str,
+        default=None,
+        help="Fichier d'URLs pour le mode batch (une URL par ligne)",
+    )
+    parser.add_argument(
+        "--batch-type",
+        type=str,
+        default="group",
+        choices=["group", "page"],
+        help="Type de scraping en mode batch (défaut: group)",
+    )
+    parser.add_argument(
+        "--no-resume",
+        action="store_true",
+        help="Ne pas reprendre depuis la progression précédente (mode batch)",
     )
     parser.add_argument(
         "--limit",
@@ -101,7 +124,15 @@ Exemples :
         help=f"Niveau de log (défaut: {LOG_LEVEL})",
     )
 
-    return parser.parse_args()
+    args = parser.parse_args()
+
+    # Validation croisée des arguments
+    if args.mode == "batch" and not args.file:
+        parser.error("--file est requis en mode batch")
+    if args.mode != "batch" and not args.url:
+        parser.error("--url est requis en mode page, comments et group")
+
+    return args
 
 
 def load_proxy_list(filepath: str) -> list[str]:
@@ -122,11 +153,9 @@ async def run_page_mode(
     result = await scraper.scrape_page(url, post_limit=limit)
 
     if storage and result.get("content"):
-        # Sauvegarder la page
         page_doc = {k: v for k, v in result.items() if k != "posts"}
         storage.upsert_page(page_doc)
 
-        # Sauvegarder les posts
         posts = result.get("posts", [])
         if posts:
             storage.bulk_upsert_posts(posts)
@@ -157,17 +186,34 @@ async def run_group_mode(
     result = await scraper.scrape_group(url, post_limit=limit)
 
     if storage and result.get("content"):
-        # Sauvegarder le groupe
         group_doc = {k: v for k, v in result.items() if k != "posts"}
         storage.upsert_group(group_doc)
 
-        # Sauvegarder les posts
         posts = result.get("posts", [])
         if posts:
             storage.bulk_upsert_posts(posts)
             logger.info("main.posts_saved", count=len(posts))
 
     return result
+
+
+async def run_batch_mode(
+    browser: BrowserManager,
+    storage: MongoStorage | None,
+    filepath: str,
+    batch_type: str,
+    limit: int,
+    resume: bool,
+) -> dict:
+    """Exécute le scraping par lot depuis un fichier d'URLs."""
+    runner = BatchRunner(browser, storage)
+    report = await runner.run_from_file(
+        filepath=filepath,
+        mode=batch_type,
+        limit=limit,
+        resume=resume,
+    )
+    return report
 
 
 async def main() -> None:
@@ -179,6 +225,7 @@ async def main() -> None:
         "main.start",
         mode=args.mode,
         url=args.url,
+        file=args.file,
         limit=args.limit,
         depth=args.depth,
         proxy=bool(args.proxy),
@@ -219,6 +266,15 @@ async def main() -> None:
                 result = await run_comments_mode(browser, storage, args.url, args.depth)
             elif args.mode == "group":
                 result = await run_group_mode(browser, storage, args.url, args.limit)
+            elif args.mode == "batch":
+                result = await run_batch_mode(
+                    browser,
+                    storage,
+                    args.file,
+                    args.batch_type,
+                    args.limit,
+                    resume=not args.no_resume,
+                )
             else:
                 logger.error("main.unknown_mode", mode=args.mode)
                 sys.exit(1)
@@ -228,12 +284,12 @@ async def main() -> None:
                 import json
                 print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
 
-            logger.info("main.complete", mode=args.mode, url=args.url)
+            logger.info("main.complete", mode=args.mode)
 
         except KeyboardInterrupt:
             logger.info("main.interrupted")
         except Exception as e:
-            logger.error("main.fatal_error", error=str(e), mode=args.mode, url=args.url)
+            logger.error("main.fatal_error", error=str(e), mode=args.mode)
             sys.exit(1)
         finally:
             if storage:
