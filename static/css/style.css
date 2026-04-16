@@ -1,0 +1,1056 @@
+/* ============================================
+   SCB Banking Dashboard - CSS Styles
+   Purple gradient design matching SCB branding
+   ============================================ */
+
+/* --- Reset & Base --- */
+*, *::before, *::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+:root {
+    --purple-dark: #2D1B69;
+    --purple-mid: #4A2C8A;
+    --purple-light: #6B3FA0;
+    --purple-glow: #8B5CF6;
+    --purple-surface: #3D2380;
+    --gold: #E8A317;
+    --gold-light: #F5C842;
+    --green: #4CAF50;
+    --green-light: #66BB6A;
+    --white: #FFFFFF;
+    --white-70: rgba(255, 255, 255, 0.7);
+    --white-50: rgba(255, 255, 255, 0.5);
+    --white-30: rgba(255, 255, 255, 0.3);
+    --white-15: rgba(255, 255, 255, 0.15);
+    --white-10: rgba(255, 255, 255, 0.1);
+    --credit: #22C55E;
+    --debit: #EF4444;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+html {
+    font-size: 16px;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body {
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+    text-decoration: none;
+    color: inherit;
+}
+
+button {
+    border: none;
+    background: none;
+    cursor: pointer;
+    font-family: var(--font);
+}
+
+/* ============================================
+   LOGIN PAGE
+   ============================================ */
+
+.login-body {
+    min-height: 100vh;
+    background: linear-gradient(160deg, #1a0a3e 0%, var(--purple-dark) 30%, var(--purple-mid) 60%, var(--purple-light) 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.login-container {
+    width: 100%;
+    max-width: 420px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+}
+
+/* Login Logo */
+.login-logo-area {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.scb-logo-circle {
+    width: 56px;
+    height: 56px;
+    background: var(--green);
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 20px rgba(76, 175, 80, 0.4);
+}
+
+.login-bank-name {
+    display: flex;
+    flex-direction: column;
+}
+
+.login-bank-th {
+    font-size: 0.7rem;
+    color: var(--white-50);
+    letter-spacing: 0.5px;
+}
+
+.login-bank-en {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.scb-text {
+    font-size: 2rem;
+    font-weight: 800;
+    color: var(--white);
+    letter-spacing: 1px;
+}
+
+.scb-easy {
+    font-size: 1.5rem;
+    font-weight: 300;
+    color: var(--white-70);
+}
+
+/* Login Card */
+.login-card {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--white-15);
+    border-radius: 24px;
+    padding: 36px 28px;
+}
+
+.login-title {
+    color: var(--white);
+    font-size: 1.6rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+}
+
+.login-subtitle {
+    color: var(--white-50);
+    font-size: 0.9rem;
+    margin-bottom: 28px;
+}
+
+.login-error {
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    border-radius: 12px;
+    padding: 12px 16px;
+    color: #FCA5A5;
+    font-size: 0.85rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.form-group label {
+    display: block;
+    color: var(--white-70);
+    font-size: 0.8rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+}
+
+.input-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.input-icon {
+    position: absolute;
+    left: 14px;
+    color: var(--white-50);
+    pointer-events: none;
+}
+
+.input-wrapper input {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid var(--white-15);
+    border-radius: 14px;
+    padding: 14px 14px 14px 44px;
+    color: var(--white);
+    font-size: 1rem;
+    font-family: var(--font);
+    transition: all 0.3s ease;
+    outline: none;
+}
+
+.input-wrapper input::placeholder {
+    color: var(--white-30);
+}
+
+.input-wrapper input:focus {
+    border-color: var(--purple-glow);
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.2);
+}
+
+.toggle-password {
+    position: absolute;
+    right: 14px;
+    color: var(--white-50);
+    padding: 4px;
+    display: flex;
+    align-items: center;
+}
+
+.toggle-password:hover {
+    color: var(--white-70);
+}
+
+.login-btn {
+    width: 100%;
+    background: linear-gradient(135deg, var(--purple-glow), #A855F7);
+    color: var(--white);
+    font-size: 1rem;
+    font-weight: 600;
+    padding: 16px;
+    border-radius: 14px;
+    margin-top: 8px;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 20px rgba(139, 92, 246, 0.4);
+}
+
+.login-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 28px rgba(139, 92, 246, 0.5);
+}
+
+.login-btn:active {
+    transform: translateY(0);
+}
+
+.login-footer {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    margin-top: 24px;
+}
+
+.login-footer a {
+    color: var(--purple-glow);
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.login-footer .separator {
+    color: var(--white-30);
+}
+
+.login-disclaimer {
+    color: var(--white-30);
+    font-size: 0.72rem;
+    text-align: center;
+}
+
+/* ============================================
+   APP LAYOUT (Dashboard & Transactions)
+   ============================================ */
+
+.app-body {
+    min-height: 100vh;
+    background: linear-gradient(180deg, #1a0a3e 0%, var(--purple-dark) 100%);
+}
+
+.app-container {
+    max-width: 480px;
+    margin: 0 auto;
+    min-height: 100vh;
+    padding-bottom: 80px;
+    position: relative;
+}
+
+/* --- App Header --- */
+.app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    padding-top: max(16px, env(safe-area-inset-top));
+}
+
+.header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.user-avatar {
+    width: 42px;
+    height: 42px;
+    background: var(--white-15);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.header-greeting {
+    display: flex;
+    flex-direction: column;
+}
+
+.greeting-text {
+    font-size: 0.75rem;
+    color: var(--white-50);
+}
+
+.greeting-name {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--white);
+}
+
+.header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.header-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--white-10);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    transition: background 0.2s;
+}
+
+.header-btn:hover {
+    background: var(--white-15);
+}
+
+.notification-badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 16px;
+    height: 16px;
+    background: #EF4444;
+    border-radius: 50%;
+    font-size: 0.6rem;
+    color: var(--white);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+}
+
+/* Transactions page header */
+.transactions-header {
+    justify-content: space-between;
+}
+
+.back-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--white-10);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.page-title {
+    color: var(--white);
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.header-spacer {
+    width: 40px;
+}
+
+/* ============================================
+   ACCOUNT CARD - The Star of the Show
+   Matches the SCB purple gradient card
+   ============================================ */
+
+.account-card {
+    margin: 8px 16px 24px;
+    background: linear-gradient(145deg, #5B2D8E 0%, #4A2C8A 25%, #6B3FA0 50%, #5B2D8E 75%, #4A2C8A 100%);
+    border-radius: 24px;
+    padding: 28px 24px;
+    position: relative;
+    overflow: hidden;
+    box-shadow:
+        0 8px 32px rgba(45, 27, 105, 0.5),
+        0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* Subtle decorative glow */
+.account-card::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    right: -30%;
+    width: 300px;
+    height: 300px;
+    background: radial-gradient(circle, rgba(139, 92, 246, 0.15) 0%, transparent 70%);
+    pointer-events: none;
+}
+
+.account-card::after {
+    content: '';
+    position: absolute;
+    bottom: -40%;
+    left: -20%;
+    width: 250px;
+    height: 250px;
+    background: radial-gradient(circle, rgba(107, 63, 160, 0.2) 0%, transparent 70%);
+    pointer-events: none;
+}
+
+/* Card Header - Icon + Bank Name */
+.card-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 28px;
+    position: relative;
+    z-index: 1;
+}
+
+.card-icon {
+    width: 52px;
+    height: 52px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.card-bank-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.card-bank-th {
+    font-size: 0.7rem;
+    color: var(--white-50);
+    letter-spacing: 0.3px;
+}
+
+.card-bank-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.card-scb {
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--white);
+    letter-spacing: 1px;
+}
+
+.card-scb-logo {
+    display: flex;
+    align-items: center;
+}
+
+.card-bank-full {
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--white);
+}
+
+/* Balance Section */
+.card-balance-section {
+    margin-bottom: 28px;
+    position: relative;
+    z-index: 1;
+}
+
+.balance-label {
+    display: flex;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.balance-label-en {
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 2px;
+    color: var(--white-50);
+}
+
+.balance-dot {
+    color: var(--white-30);
+    margin: 0 2px;
+}
+
+.balance-label-th {
+    font-size: 0.7rem;
+    color: var(--white-50);
+}
+
+.balance-amount {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+
+.currency-symbol {
+    font-size: 2.8rem;
+    font-weight: 700;
+    color: var(--white);
+}
+
+.balance-value {
+    font-size: 3.2rem;
+    font-weight: 800;
+    color: var(--white);
+    letter-spacing: -1px;
+    line-height: 1;
+}
+
+.balance-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.balance-text-en {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--gold);
+}
+
+.balance-text-th {
+    font-size: 0.85rem;
+    color: var(--gold);
+}
+
+/* Divider */
+.card-divider {
+    height: 1px;
+    background: var(--white-15);
+    margin-bottom: 24px;
+    position: relative;
+    z-index: 1;
+}
+
+/* Account Details */
+.card-details {
+    position: relative;
+    z-index: 1;
+}
+
+.detail-row {
+    margin-bottom: 20px;
+}
+
+.detail-label {
+    display: flex;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.detail-label-en {
+    font-size: 0.65rem;
+    font-weight: 500;
+    letter-spacing: 1.5px;
+    color: var(--white-50);
+}
+
+.detail-dot {
+    color: var(--white-30);
+    margin: 0 2px;
+}
+
+.detail-label-th {
+    font-size: 0.65rem;
+    color: var(--white-50);
+}
+
+.detail-value {
+    font-size: 0.95rem;
+    color: var(--white);
+    font-weight: 500;
+}
+
+.detail-name {
+    font-size: 1.3rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.detail-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+/* Status Badge */
+.status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.status-active {
+    background: rgba(34, 197, 94, 0.15);
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    color: var(--green-light);
+}
+
+.status-dot {
+    width: 8px;
+    height: 8px;
+    background: var(--green-light);
+    border-radius: 50%;
+    display: inline-block;
+    animation: pulse-dot 2s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+/* ============================================
+   QUICK ACTIONS
+   ============================================ */
+
+.quick-actions {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    padding: 0 16px;
+    margin-bottom: 28px;
+}
+
+.action-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 16px 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--white-10);
+    border-radius: 18px;
+    transition: all 0.2s ease;
+    color: var(--white);
+}
+
+.action-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    transform: translateY(-2px);
+}
+
+.action-btn:active {
+    transform: translateY(0);
+}
+
+.action-icon {
+    width: 44px;
+    height: 44px;
+    background: linear-gradient(135deg, var(--purple-glow), #A855F7);
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--white);
+}
+
+.action-btn span {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--white-70);
+}
+
+/* ============================================
+   TRANSACTIONS
+   ============================================ */
+
+.transactions-section {
+    padding: 0 16px;
+}
+
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.section-header h3 {
+    color: var(--white);
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.see-all {
+    color: var(--purple-glow);
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.transactions-list,
+.transactions-full-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.transaction-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    background: rgba(255, 255, 255, 0.04);
+    border-radius: 16px;
+    transition: background 0.2s;
+}
+
+.transaction-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.txn-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.txn-credit {
+    background: rgba(34, 197, 94, 0.15);
+    color: var(--credit);
+}
+
+.txn-debit {
+    background: rgba(239, 68, 68, 0.15);
+    color: var(--debit);
+}
+
+.txn-details {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.txn-description {
+    color: var(--white);
+    font-size: 0.9rem;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.txn-description-th {
+    color: var(--white-50);
+    font-size: 0.75rem;
+}
+
+.txn-date {
+    color: var(--white-50);
+    font-size: 0.75rem;
+}
+
+.txn-amount,
+.txn-amount-col .txn-amount {
+    font-weight: 600;
+    font-size: 0.95rem;
+    white-space: nowrap;
+}
+
+.txn-amount-col {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+}
+
+.txn-currency {
+    font-size: 0.65rem;
+    color: var(--white-50);
+    font-weight: 500;
+}
+
+.amount-credit {
+    color: var(--credit);
+}
+
+.amount-debit {
+    color: var(--debit);
+}
+
+/* Mini Balance Card (Transactions Page) */
+.mini-balance-card {
+    margin: 0 16px 16px;
+    padding: 18px 20px;
+    background: linear-gradient(135deg, var(--purple-mid), var(--purple-light));
+    border-radius: 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.mini-balance-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.mini-label {
+    font-size: 0.7rem;
+    color: var(--white-50);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.mini-amount {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--white);
+}
+
+.mini-account {
+    font-size: 0.85rem;
+    color: var(--white-50);
+    font-weight: 500;
+}
+
+/* Filter Tabs */
+.filter-tabs {
+    display: flex;
+    gap: 8px;
+    padding: 0 16px;
+    margin-bottom: 16px;
+}
+
+.filter-tab {
+    padding: 8px 20px;
+    border-radius: 20px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--white-50);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--white-10);
+    transition: all 0.2s ease;
+}
+
+.filter-tab.active {
+    background: var(--purple-glow);
+    color: var(--white);
+    border-color: var(--purple-glow);
+}
+
+.filter-tab:hover:not(.active) {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.transactions-full-list {
+    padding: 0 16px;
+}
+
+/* ============================================
+   BOTTOM NAVIGATION
+   ============================================ */
+
+.bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 480px;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    padding: 10px 8px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+    background: rgba(26, 10, 62, 0.95);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid var(--white-10);
+    z-index: 100;
+}
+
+.nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 12px;
+    color: var(--white-50);
+    font-size: 0.65rem;
+    font-weight: 500;
+    transition: color 0.2s;
+}
+
+.nav-item.active {
+    color: var(--purple-glow);
+}
+
+.nav-item:hover {
+    color: var(--white-70);
+}
+
+.nav-item.active:hover {
+    color: var(--purple-glow);
+}
+
+.nav-scan-btn {
+    width: 48px;
+    height: 48px;
+    background: linear-gradient(135deg, var(--purple-glow), #A855F7);
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: -20px;
+    box-shadow: 0 4px 16px rgba(139, 92, 246, 0.4);
+}
+
+/* ============================================
+   TOAST NOTIFICATION
+   ============================================ */
+
+.toast {
+    position: fixed;
+    bottom: 100px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--white-15);
+    border-radius: 14px;
+    padding: 12px 24px;
+    color: var(--white);
+    font-size: 0.85rem;
+    font-weight: 500;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.3s ease;
+    z-index: 200;
+    white-space: nowrap;
+}
+
+.toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+}
+
+/* ============================================
+   RESPONSIVE
+   ============================================ */
+
+@media (max-width: 360px) {
+    .balance-value {
+        font-size: 2.4rem;
+    }
+
+    .currency-symbol {
+        font-size: 2rem;
+    }
+
+    .detail-name {
+        font-size: 1.1rem;
+    }
+
+    .card-bank-full {
+        font-size: 0.85rem;
+    }
+}
+
+@media (min-width: 481px) {
+    .app-body {
+        background: #0a0420;
+    }
+
+    .app-container {
+        border-left: 1px solid var(--white-10);
+        border-right: 1px solid var(--white-10);
+        background: linear-gradient(180deg, #1a0a3e 0%, var(--purple-dark) 100%);
+    }
+}
+
+/* ============================================
+   ANIMATIONS
+   ============================================ */
+
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.account-card {
+    animation: fadeInUp 0.6s ease-out;
+}
+
+.quick-actions {
+    animation: fadeInUp 0.6s ease-out 0.15s both;
+}
+
+.transactions-section {
+    animation: fadeInUp 0.6s ease-out 0.3s both;
+}
+
+.transaction-item {
+    animation: fadeInUp 0.4s ease-out both;
+}
+
+.transaction-item:nth-child(1) { animation-delay: 0.35s; }
+.transaction-item:nth-child(2) { animation-delay: 0.4s; }
+.transaction-item:nth-child(3) { animation-delay: 0.45s; }
+.transaction-item:nth-child(4) { animation-delay: 0.5s; }
+.transaction-item:nth-child(5) { animation-delay: 0.55s; }
+.transaction-item:nth-child(6) { animation-delay: 0.6s; }
+.transaction-item:nth-child(7) { animation-delay: 0.65s; }
+.transaction-item:nth-child(8) { animation-delay: 0.7s; }

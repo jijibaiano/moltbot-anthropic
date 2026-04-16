@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SCB Easy - Transactions</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</head>
+<body class="app-body">
+    <div class="app-container">
+
+        <!-- Header -->
+        <header class="app-header transactions-header">
+            <a href="/dashboard" class="back-btn">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
+                    <polyline points="15 18 9 12 15 6"/>
+                </svg>
+            </a>
+            <h1 class="page-title">Transaction History</h1>
+            <div class="header-spacer"></div>
+        </header>
+
+        <!-- Account Summary Mini -->
+        <div class="mini-balance-card">
+            <div class="mini-balance-info">
+                <span class="mini-label">Available Balance</span>
+                <span class="mini-amount">&#x0E3F;{{ "{:,.0f}".format(account.balance) }}</span>
+            </div>
+            <div class="mini-account">{{ account.account_number }}</div>
+        </div>
+
+        <!-- Filter Tabs -->
+        <div class="filter-tabs">
+            <button class="filter-tab active" onclick="filterTransactions('all', this)">All</button>
+            <button class="filter-tab" onclick="filterTransactions('credit', this)">Income</button>
+            <button class="filter-tab" onclick="filterTransactions('debit', this)">Expenses</button>
+        </div>
+
+        <!-- Transactions List -->
+        <div class="transactions-full-list" id="transactionsList">
+            {% for txn in transactions %}
+            <div class="transaction-item" data-type="{{ txn.type }}">
+                <div class="txn-icon {{ 'txn-credit' if txn.type == 'credit' else 'txn-debit' }}">
+                    {% if txn.type == 'credit' %}
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6 10 10 6 14 10"/>
+                        <line x1="10" y1="6" x2="10" y2="16"/>
+                    </svg>
+                    {% else %}
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6 10 10 14 14 10"/>
+                        <line x1="10" y1="4" x2="10" y2="14"/>
+                    </svg>
+                    {% endif %}
+                </div>
+                <div class="txn-details">
+                    <span class="txn-description">{{ txn.description }}</span>
+                    <span class="txn-description-th">{{ txn.description_th }}</span>
+                    <span class="txn-date">{{ txn.date }}</span>
+                </div>
+                <div class="txn-amount-col">
+                    <span class="txn-amount {{ 'amount-credit' if txn.type == 'credit' else 'amount-debit' }}">
+                        {{ "{:+,.0f}".format(txn.amount) }}
+                    </span>
+                    <span class="txn-currency">THB</span>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Bottom Navigation -->
+        <nav class="bottom-nav">
+            <a href="/dashboard" class="nav-item">
+                <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M3 9l8-7 8 7v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>
+                    <polyline points="8 20 8 12 14 12 14 20"/>
+                </svg>
+                <span>Home</span>
+            </a>
+            <a href="/transactions" class="nav-item active">
+                <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                </svg>
+                <span>Activity</span>
+            </a>
+            <a href="#" class="nav-item" onclick="showToast('QR Scan coming soon')">
+                <div class="nav-scan-btn">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
+                        <rect x="3" y="3" width="7" height="7"/>
+                        <rect x="14" y="3" width="7" height="7"/>
+                        <rect x="3" y="14" width="7" height="7"/>
+                        <rect x="14" y="14" width="3" height="3"/>
+                        <line x1="21" y1="14" x2="21" y2="21"/>
+                        <line x1="14" y1="21" x2="21" y2="21"/>
+                    </svg>
+                </div>
+                <span>Scan</span>
+            </a>
+            <a href="#" class="nav-item" onclick="showToast('Cards coming soon')">
+                <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <rect x="1" y="4" width="20" height="14" rx="2" ry="2"/>
+                    <line x1="1" y1="10" x2="21" y2="10"/>
+                </svg>
+                <span>Cards</span>
+            </a>
+            <a href="#" class="nav-item" onclick="showToast('Settings coming soon')">
+                <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <circle cx="11" cy="11" r="3"/>
+                    <path d="M19.4 14a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V20a2 2 0 01-4 0v-.09A1.65 1.65 0 009 18.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 14a1.65 1.65 0 00-1.51-1H2a2 2 0 010-4h.09A1.65 1.65 0 003.6 7.68a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 008 3.18V2a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H20a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+                </svg>
+                <span>Settings</span>
+            </a>
+        </nav>
+    </div>
+
+    <!-- Toast Notification -->
+    <div class="toast" id="toast"></div>
+
+    <script src="/static/js/app.js"></script>
+    <script>
+        function filterTransactions(type, btn) {
+            // Update active tab
+            document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+            btn.classList.add('active');
+
+            // Filter items
+            document.querySelectorAll('.transaction-item').forEach(item => {
+                if (type === 'all' || item.dataset.type === type) {
+                    item.style.display = 'flex';
+                } else {
+                    item.style.display = 'none';
+                }
+            });
+        }
+    </script>
+</body>
+</html>
