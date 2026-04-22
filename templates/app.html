@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cloudbeds Clone — Property Management</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/app.css" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eefaf7', 100: '#d4f2e9', 200: '#abe5d4', 300: '#75d2b8',
+              400: '#3fb898', 500: '#1f9e7f', 600: '#157f67', 700: '#106453',
+              800: '#0d5044', 900: '#0a4138',
+            },
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased">
+  <div class="flex h-screen overflow-hidden">
+    <!-- Sidebar -->
+    <aside class="w-60 bg-slate-900 text-slate-200 flex flex-col shrink-0">
+      <div class="h-16 flex items-center gap-2 px-5 border-b border-slate-800">
+        <div class="w-8 h-8 rounded-lg bg-brand-500 flex items-center justify-center font-bold text-white">C</div>
+        <div>
+          <div class="font-semibold text-white">Cloudbeds</div>
+          <div class="text-xs text-slate-400">Property Manager</div>
+        </div>
+      </div>
+      <nav class="flex-1 py-4 space-y-1 px-3" id="nav">
+        <a href="#dashboard" data-tab="dashboard" class="nav-link"><span>🏠</span> Dashboard</a>
+        <a href="#calendar" data-tab="calendar" class="nav-link"><span>📅</span> Calendar</a>
+        <a href="#reservations" data-tab="reservations" class="nav-link"><span>📋</span> Reservations</a>
+        <a href="#guests" data-tab="guests" class="nav-link"><span>👥</span> Guests</a>
+        <a href="#rooms" data-tab="rooms" class="nav-link"><span>🛏️</span> Rooms</a>
+      </nav>
+      <div class="p-4 border-t border-slate-800 text-xs text-slate-400">
+        <a href="/book" target="_blank" class="block text-brand-300 hover:text-brand-200 mb-2">↗ Public booking page</a>
+        <div>v1.0 · Demo property</div>
+      </div>
+    </aside>
+
+    <!-- Main area -->
+    <main class="flex-1 flex flex-col overflow-hidden">
+      <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6">
+        <h1 id="page-title" class="text-xl font-semibold text-slate-900">Dashboard</h1>
+        <div class="flex items-center gap-3">
+          <button id="new-reservation-btn" class="bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-4 py-2 rounded-lg">+ New reservation</button>
+          <div class="w-9 h-9 rounded-full bg-gradient-to-br from-brand-400 to-brand-600 flex items-center justify-center text-white text-sm font-semibold">AM</div>
+        </div>
+      </header>
+      <div class="flex-1 overflow-auto p-6" id="page-content"></div>
+    </main>
+  </div>
+
+  <!-- Modal host -->
+  <div id="modal-root"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

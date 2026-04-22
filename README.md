@@ -1,56 +1,82 @@
-# 🌴 Odile - Phi Phi Paradise Travel Agent
+# Cloudbeds Clone
 
-Duplicate of OpenClaw Odile for Railway deployment with Anthropic Claude.
+A lightweight hotel Property Management System (PMS) inspired by Cloudbeds — dashboard, reservation calendar, bookings, guests, room inventory, and a public booking engine.
+
+Built with **FastAPI + SQLite + Jinja2 + vanilla JS**.
 
 ## Features
 
-- **Anthropic Claude** - Fast & intelligent (Sonnet 3.5 by default)
-- **Human-like behavior** - Read receipts, typing indicators, realistic delays
-- **Persistent memory** - Remembers conversations per client
-- **Bilingual** - French & English
-- **Complete trip catalog** - All Phi Phi Paradise excursions
+- **Dashboard** — Occupancy %, ADR, RevPAR, MTD revenue, today's arrivals/departures, bookings by source
+- **Calendar** — Drag-free reservation grid (rooms × dates) with multi-week views
+- **Reservations** — Create, filter, search, check-in / check-out, cancel
+- **Guests** — Searchable guest profiles with stay history
+- **Rooms** — Inventory, base rates, housekeeping status (clean / dirty / inspected / out of order)
+- **Public booking engine** at `/book` — Search by dates + guests, see prices, book in-flow
+- **Channel tagging** — Direct / Booking.com / Expedia / Airbnb / Phone
+- **Conflict detection** — Prevents double-booking the same room
 
-## Environment Variables
+## Run locally
 
-| Variable | Description | Required |
-|----------|-------------|----------|
-| `ANTHROPIC_API_KEY` | Anthropic API key | ✅ |
-| `ANTHROPIC_MODEL` | Model to use (default: claude-sonnet-4-20250514) | ❌ |
-| `WAHA_URL` | WAHA WhatsApp API URL | ✅ |
-| `WAHA_API_KEY` | WAHA API key | ✅ |
-| `WAHA_SESSION` | WAHA session name (default: default) | ❌ |
+```bash
+pip install -r requirements.txt
+uvicorn main:app --reload
+```
+
+Then open:
+- Admin: <http://localhost:8000/>
+- Booking engine: <http://localhost:8000/book>
+
+The SQLite DB (`cloudbeds.db`) auto-creates and seeds demo rooms, guests, and reservations on first boot.
+
+## Environment variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `PORT` | HTTP port | 8000 |
+| `DB_PATH` | SQLite file path | `./cloudbeds.db` |
+
+## API endpoints
+
+### Dashboard & calendar
+- `GET /api/dashboard` — KPIs, arrivals, departures, bookings by source
+- `GET /api/calendar?start=YYYY-MM-DD&days=14` — Grid data
+- `GET /api/availability?check_in=…&check_out=…&guests=2` — Available rooms with pricing
+
+### Rooms
+- `GET /api/rooms`
+- `POST /api/rooms`
+- `PUT /api/rooms/{id}`
+- `PATCH /api/rooms/{id}/status`
+- `DELETE /api/rooms/{id}`
+
+### Guests
+- `GET /api/guests?q=search`
+- `GET /api/guests/{id}` — Includes stay history
+- `POST /api/guests`
+- `PUT /api/guests/{id}`
+- `DELETE /api/guests/{id}`
+
+### Reservations
+- `GET /api/reservations?status=…&q=search`
+- `GET /api/reservations/{id}`
+- `POST /api/reservations` — Auto-creates guest if not linked
+- `PATCH /api/reservations/{id}/status` — `confirmed` / `checked_in` / `checked_out` / `cancelled` / `no_show`
+- `DELETE /api/reservations/{id}`
 
 ## Deploy to Railway
 
-1. Fork this repo or push to your GitHub
-2. Connect to Railway
-3. Add environment variables
-4. Deploy!
+1. Push this repo to GitHub
+2. Connect to Railway — `railway.json` and `Procfile` are ready
+3. Deploy. For persistent data, mount a volume and set `DB_PATH=/data/cloudbeds.db`.
 
-## Webhook
+## Project layout
 
-Configure WAHA to send webhooks to:
 ```
-https://your-app.up.railway.app/webhook
+main.py              # FastAPI app: schema, seed data, routes, API
+templates/
+  app.html           # Admin SPA shell
+  book.html          # Public booking engine
+static/
+  app.css            # Admin styles
+  app.js             # Admin SPA (vanilla JS)
 ```
-
-## API Endpoints
-
-- `GET /` - Status & info
-- `GET /health` - Health check
-- `POST /webhook` - WAHA webhook receiver
-
-## Human-like Timing
-
-| Action | Delay |
-|--------|-------|
-| Read message | 1.5-5s (based on length) |
-| Mark as seen | After read delay |
-| React (20% chance) | 0.5-1.5s after seen |
-| Start thinking | 2-4s |
-| Typing | 30-50 chars/sec |
-| Pre-send | 0.5-1.5s |
-
-## License
-
-Private - Phi Phi Paradise Travel
